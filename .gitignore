@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+/.pnp
+.pnp.js
+
+# Environment variables & keys
+.env
+.env.local
+.env.*.local
+*.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+ENV/
+
+# Production & Build outputs
+/dist
+/build
+*.log
+
+# IDE & OS files
+.DS_Store
+.vscode/
+.idea/
