@@ -189,7 +189,7 @@ export default function Videos() {
                     ) : null}
                     {/* Title */}
                     <div style={{ position: 'absolute', bottom: '8px', left: '8px', right: '8px' }}>
-                      <p style={{ fontSize: '0.8rem', fontWeight: 600, color: 'white', lineHeight: '1.3', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as any }}>
+                      <p style={{ fontSize: '0.8rem', fontWeight: 600, color: 'white', lineHeight: '1.3', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const }}>
                         {reel.title}
                       </p>
                       {reel.channelTitle && (
@@ -298,7 +298,7 @@ export default function Videos() {
                       ) : null}
                     </div>
                     <div style={{ padding: '1rem' }}>
-                      <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'white', marginBottom: '0.4rem', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as any }}>{video.title}</h4>
+                      <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'white', marginBottom: '0.4rem', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const }}>{video.title}</h4>
                       {video.channelTitle && <p style={{ fontSize: '0.8rem', color: '#64748b' }}>{video.channelTitle}</p>}
                     </div>
                   </div>

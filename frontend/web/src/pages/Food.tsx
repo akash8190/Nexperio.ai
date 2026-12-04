@@ -10,10 +10,32 @@ const ICONIC_CUISINES = [
   { city: 'Chennai', dish: 'Masala Dosa', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8f/Rameshwaram_Cafe_Dosa.jpg/960px-Rameshwaram_Cafe_Dosa.jpg', desc: 'Thin crispy crepes filled with spiced potato mash.' }
 ];
 
+interface FoodDish {
+  name: string;
+  type: string;
+  description: string;
+  image: string;
+  rating: number;
+  totalRatings: number;
+  priceLevel: string;
+  isOpen?: boolean;
+  location: string;
+  mapQuery: string;
+}
+
+interface FoodResponse {
+  city?: string;
+  food?: {
+    city?: string;
+    message?: string;
+    dishes?: FoodDish[];
+  };
+}
+
 export default function Food() {
   const [city, setCity] = useState('');
   const [distance, setDistance] = useState<number>(5);
-  const [foodData, setFoodData] = useState<any>(null);
+  const [foodData, setFoodData] = useState<FoodResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -28,7 +50,7 @@ export default function Food() {
     try {
       const data = await xperioApi.getFood(searchCity, distance);
       setFoodData(data);
-    } catch (err) {
+    } catch {
       setError('Failed to load food recommendations.');
     } finally {
       setLoading(false);
@@ -134,7 +156,7 @@ export default function Food() {
                 Top Picks in <span style={{color: 'var(--secondary)'}}>{foodData?.food?.city || city}</span>
               </h2>
               <p style={{color: 'var(--text-muted)'}}>
-                Showing {foodData.food.dishes?.length || 0} authentic places within {distance}km
+                Showing {foodData.food?.dishes?.length || 0} authentic places within {distance}km
               </p>
             </div>
             <div className="hero-badge" style={{color: 'var(--accent)', borderColor: 'rgba(20, 184, 166, 0.3)'}}>
@@ -152,7 +174,7 @@ export default function Food() {
             </div>
           ) : (
             <div className="food-grid">
-              {foodData.food.dishes.map((dish: any, index: number) => (
+              {foodData.food.dishes.map((dish: FoodDish, index: number) => (
                 <div key={index} className="food-card" style={{animationDelay: `${index * 0.1}s`}}>
                   <div style={{position: 'relative', overflow: 'hidden'}}>
                     <img className="food-card-img" src={dish.image} alt={dish.name} />

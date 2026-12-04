@@ -3,82 +3,213 @@ const axios = require("axios");
 const cors = require("cors");
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Security: Hardened CORS — only allow the Vite dev frontend
+// ─────────────────────────────────────────────────────────────────────────────
+const ALLOWED_ORIGINS = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://192.168.0.107:5173",  // LAN dev access
+];
+
+app.use(cors({
+  origin: (origin, callback) => {
+    // Allow requests with no origin (mobile apps, curl, Postman in dev)
+    if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error(`CORS policy: Origin ${origin} not allowed.`));
+    }
+  },
+  methods: ["GET", "POST"],
+  allowedHeaders: ["Content-Type", "X-Forwarded-For"],
+}));
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Security: Request body size limit (8 KB max)
+// ─────────────────────────────────────────────────────────────────────────────
+app.use(express.json({ limit: "8kb" }));
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Security: Hardened HTTP Headers
+// ─────────────────────────────────────────────────────────────────────────────
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("X-XSS-Protection", "1; mode=block");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "geolocation=(), microphone=(), camera=()");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; connect-src 'self' http://localhost:8000"
+  );
+  // Remove fingerprinting header
+  res.removeHeader("X-Powered-By");
+  next();
+});
 
 const AI_SERVER = "http://localhost:8000";
 
-app.get("/food/:city", async (req, res) => {
+// ─────────────────────────────────────────────────────────────────────────────
+// Validation Helpers
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Validates a city name — only letters (including Devanagari), spaces,
+ * hyphens, commas, and dots. 2–100 characters.
+ */
+function isValidCity(city) {
+  if (!city || typeof city !== "string") return false;
+  return /^[\u0900-\u097Fa-zA-Z\s\-,\.]{2,100}$/.test(city.trim());
+}
+
+/**
+ * Validates a YYYY-MM-DD date string.
+ */
+function isValidDate(dateStr) {
+  if (!dateStr) return true; // Optional params pass
+  return /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim());
+}
+
+/**
+ * Validates distance as an integer between 1 and 50.
+ */
+function isValidDistance(dist) {
+  const n = parseInt(dist, 10);
+  return !isNaN(n) && n >= 1 && n <= 50;
+}
+
+/**
+ * Sanitize error messages — never forward raw upstream errors to the client.
+ */
+function safeError(label) {
+  return { error: `Failed to fetch ${label}. Please try again shortly.` };
+}
+
+/**
+ * Middleware: validate a city path param.
+ */
+function validateCityParam(req, res, next) {
+  const city = req.params.city;
+  if (!isValidCity(city)) {
+    return res.status(400).json({
+      error: "Invalid city name. Only letters, spaces, hyphens, commas, and dots are allowed (2–100 characters).",
+    });
+  }
+  next();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Routes — AI-powered (proxied to Python server with validated params)
+// ─────────────────────────────────────────────────────────────────────────────
+
+app.get("/food/:city", validateCityParam, async (req, res) => {
   try {
-    const city = req.params.city;
+    const city = req.params.city.trim();
     const distance = req.query.distance || 5;
-    const response = await axios.get(`${AI_SERVER}/get_food?city=${city}&distance=${distance}`);
+    if (!isValidDistance(distance)) {
+      return res.status(400).json({ error: "Invalid distance. Must be 1–50." });
+    }
+    const response = await axios.get(`${AI_SERVER}/get_food?city=${encodeURIComponent(city)}&distance=${distance}`);
     res.json(response.data);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to fetch food data" });
+  } catch {
+    res.status(500).json(safeError("food data"));
   }
 });
 
-app.get("/culture/:city", async (req, res) => {
+app.get("/culture/:city", validateCityParam, async (req, res) => {
   try {
-    const city = req.params.city;
-    const response = await axios.get(`${AI_SERVER}/get_culture?city=${city}`);
+    const city = req.params.city.trim();
+    const response = await axios.get(`${AI_SERVER}/get_culture?city=${encodeURIComponent(city)}`);
     res.json(response.data);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to fetch culture data" });
+  } catch {
+    res.status(500).json(safeError("culture data"));
   }
 });
 
-app.get("/street-food/:city", async (req, res) => {
+app.get("/street-food/:city", validateCityParam, async (req, res) => {
   try {
-    const city = req.params.city;
+    const city = req.params.city.trim();
     const distance = req.query.distance || 5;
-    const response = await axios.get(`${AI_SERVER}/get_street_food?city=${city}&distance=${distance}`);
+    if (!isValidDistance(distance)) {
+      return res.status(400).json({ error: "Invalid distance. Must be 1–50." });
+    }
+    const response = await axios.get(`${AI_SERVER}/get_street_food?city=${encodeURIComponent(city)}&distance=${distance}`);
     res.json(response.data);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to fetch street food data" });
+  } catch {
+    res.status(500).json(safeError("street food data"));
   }
 });
 
-app.get("/videos/:city", async (req, res) => {
+app.get("/videos/:city", validateCityParam, async (req, res) => {
   try {
-    const city = req.params.city;
-    const response = await axios.get(`${AI_SERVER}/get_videos?city=${city}`);
+    const city = req.params.city.trim();
+    const response = await axios.get(`${AI_SERVER}/get_videos?city=${encodeURIComponent(city)}`);
     res.json(response.data);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to fetch video data" });
+  } catch {
+    res.status(500).json(safeError("video data"));
   }
 });
 
-app.get("/reels/:city", async (req, res) => {
+app.get("/reels/:city", validateCityParam, async (req, res) => {
   try {
-    const city = req.params.city;
-    const response = await axios.get(`${AI_SERVER}/get_reels?city=${city}`);
+    const city = req.params.city.trim();
+    const response = await axios.get(`${AI_SERVER}/get_reels?city=${encodeURIComponent(city)}`);
     res.json(response.data);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to fetch reels data" });
+  } catch {
+    res.status(500).json(safeError("reels data"));
   }
 });
 
 app.post("/translate", async (req, res) => {
   try {
-    const response = await axios.post(`${AI_SERVER}/translate`, req.body);
+    const { text, target_language, source_language } = req.body;
+    if (!text || typeof text !== "string" || text.trim().length < 1) {
+      return res.status(400).json({ error: "Text is required and must be a non-empty string." });
+    }
+    if (text.length > 2000) {
+      return res.status(400).json({ error: "Text too long. Maximum 2000 characters for translation." });
+    }
+    if (!target_language || typeof target_language !== "string") {
+      return res.status(400).json({ error: "target_language is required." });
+    }
+    const response = await axios.post(`${AI_SERVER}/translate`, { text, target_language, source_language });
     res.json(response.data);
   } catch (err) {
-    res.status(500).json({ error: "Failed to translate text" });
+    // Forward rate-limit errors from the AI server
+    if (err.response && err.response.status === 429) {
+      return res.status(429).json({ detail: err.response.data?.detail || "Too many translation requests. Please wait and try again." });
+    }
+    res.status(500).json(safeError("translation"));
   }
 });
 
 app.post("/chat", async (req, res) => {
   try {
-    const response = await axios.post(`${AI_SERVER}/chat`, req.body);
+    const { message, history } = req.body;
+    if (!message || typeof message !== "string" || message.trim().length < 1) {
+      return res.status(400).json({ error: "Message is required and must be a non-empty string." });
+    }
+    if (message.length > 1000) {
+      return res.status(400).json({ error: "Message too long. Maximum 1000 characters." });
+    }
+    if (history !== undefined && !Array.isArray(history)) {
+      return res.status(400).json({ error: "History must be an array." });
+    }
+    // Cap history at last 20 messages to prevent abuse
+    const safeHistory = Array.isArray(history) ? history.slice(-20) : [];
+
+    const response = await axios.post(`${AI_SERVER}/chat`, { message: message.trim(), history: safeHistory });
     res.json(response.data);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to process chat" });
+  } catch {
+    res.status(500).json(safeError("chat"));
   }
 });
 
-// --- MOCK BOOKING GENERATORS & ROUTING ---
+// ─────────────────────────────────────────────────────────────────────────────
+// Routes — Mock Booking (local generators, no upstream proxy)
+// ─────────────────────────────────────────────────────────────────────────────
 
 function generateMockFlights(from, to, dateStr) {
   const airlines = [
@@ -93,13 +224,13 @@ function generateMockFlights(from, to, dateStr) {
   
   const seed = (from + to + String(dateStr)).split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
   const flights = [];
-  const flightCount = 4 + (seed % 4); // 4 to 7 flights
+  const flightCount = 4 + (seed % 4);
   
   for (let i = 0; i < flightCount; i++) {
     const airline = airlines[(seed + i) % airlines.length];
-    const depHour = 6 + ((seed * (i + 1)) % 16); // between 06:00 and 22:00
+    const depHour = 6 + ((seed * (i + 1)) % 16);
     const depMin = ((seed + i) * 15) % 60;
-    const durMin = 90 + ((seed * i) % 90); // 1.5 to 3 hours
+    const durMin = 90 + ((seed * i) % 90);
     const depTime = `${String(depHour).padStart(2, '0')}:${String(depMin).padStart(2, '0')}`;
     
     const arrTotalMin = depHour * 60 + depMin + durMin;
@@ -107,7 +238,7 @@ function generateMockFlights(from, to, dateStr) {
     const arrMin = arrTotalMin % 60;
     const arrTime = `${String(arrHour).padStart(2, '0')}:${String(arrMin).padStart(2, '0')}`;
     
-    const price = 3200 + ((seed * (i + 2)) % 8800); // 3200 to 12000 INR
+    const price = 3200 + ((seed * (i + 2)) % 8800);
     const stops = (seed + i) % 5 === 0 ? 1 : 0;
     
     flights.push({
@@ -144,7 +275,7 @@ function generateMockHotels(city) {
   const seed = city.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
   
   const hotels = hotelTemplates.map((h, idx) => {
-    const multiplier = 1 + ((seed % 5) - 2) * 0.05; // -10% to +10%
+    const multiplier = 1 + ((seed % 5) - 2) * 0.05;
     const price = Math.round(h.price * multiplier);
     const rating = Math.min(5.0, Math.max(3.5, Number((h.rating + ((seed % 3) - 1) * 0.1).toFixed(1))));
     
@@ -176,7 +307,7 @@ function generateMockExperiences(city) {
   const seed = city.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
 
   const experiences = templates.map((exp, idx) => {
-    const multiplier = 1 + ((seed % 3) - 1) * 0.05; // -5% to +5%
+    const multiplier = 1 + ((seed % 3) - 1) * 0.05;
     const price = Math.round(exp.price * multiplier);
     const rating = Math.min(5.0, Math.max(4.0, Number((exp.rating + ((seed % 3) - 1) * 0.05).toFixed(1))));
 
@@ -198,38 +329,53 @@ function generateMockExperiences(city) {
 
 app.get("/flights/search", (req, res) => {
   const { from, to, date } = req.query;
+  if (!isValidCity(from) || !isValidCity(to)) {
+    return res.status(400).json({ error: "Invalid city name for flight search." });
+  }
+  if (!isValidDate(date)) {
+    return res.status(400).json({ error: "Invalid date format. Use YYYY-MM-DD." });
+  }
   try {
     const flights = generateMockFlights(from, to, date);
     res.json({ flights });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to search flights" });
+  } catch {
+    res.status(500).json(safeError("flights"));
   }
 });
 
 app.get("/hotels/search", (req, res) => {
   const { city } = req.query;
+  if (!isValidCity(city)) {
+    return res.status(400).json({ error: "Invalid city name for hotel search." });
+  }
   try {
     const hotels = generateMockHotels(city);
     res.json({ hotels });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to search hotels" });
+  } catch {
+    res.status(500).json(safeError("hotels"));
   }
 });
 
 app.get("/experiences/search", (req, res) => {
   const { city } = req.query;
+  if (!isValidCity(city)) {
+    return res.status(400).json({ error: "Invalid city name for experience search." });
+  }
   try {
     const experiences = generateMockExperiences(city);
     res.json({ experiences });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to search experiences" });
+  } catch {
+    res.status(500).json(safeError("experiences"));
   }
 });
 
 app.post("/bookings/create", (req, res) => {
   try {
     const bookingDetails = req.body;
-    // Generate a random booking confirmation reference
+    // Basic validation — ensure we have some booking info
+    if (!bookingDetails || typeof bookingDetails !== "object") {
+      return res.status(400).json({ error: "Invalid booking details." });
+    }
     const ref = "XP-" + Math.floor(100000 + Math.random() * 900000);
     res.json({ 
       success: true, 
@@ -237,15 +383,23 @@ app.post("/bookings/create", (req, res) => {
       details: bookingDetails,
       message: "Booking confirmed successfully! E-voucher generated."
     });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to create booking" });
+  } catch {
+    res.status(500).json(safeError("booking"));
   }
 });
 
 app.get("/health", (req, res) => {
-  res.json({ status: "ok", service: "api-gateway" });
+  res.json({ status: "ok", service: "api-gateway", security: "hardened" });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Global error handler — catch unhandled errors & never expose internals
+// ─────────────────────────────────────────────────────────────────────────────
+app.use((err, req, res, _next) => {
+  console.error("[Gateway Error]", err.message);
+  res.status(500).json({ error: "An unexpected error occurred. Please try again." });
 });
 
 app.listen(5000, () => {
-  console.log("API Gateway Running on http://localhost:5000");
+  console.log("API Gateway Running on http://localhost:5000 [Security: Hardened]");
 });

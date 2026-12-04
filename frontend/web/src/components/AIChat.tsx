@@ -1,11 +1,13 @@
 import { useState, useRef, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
+import { checkClientInput } from "../services/guardrails";
 
 interface Message {
   id: string;
   text: string;
   sender: 'user' | 'ai';
   timestamp: Date;
+  blocked?: boolean;
 }
 
 export default function AIChat() {
@@ -13,13 +15,14 @@ export default function AIChat() {
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '1',
-      text: "Namaste! I'm your NeXperio guide. How can I help you explore India today?",
+      text: "Namaste! I'm your Xperio Travel Genie. How can I help you explore India today?",
       sender: 'ai',
       timestamp: new Date()
     }
   ]);
   const [isTyping, setIsTyping] = useState(false);
   const [currentlyReadingId, setCurrentlyReadingId] = useState<string | null>(null);
+  const [inputWarning, setInputWarning] = useState<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -36,6 +39,12 @@ export default function AIChat() {
     };
   }, []);
 
+  // Clear warning when user starts typing again
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setMsg(e.target.value);
+    if (inputWarning) setInputWarning(null);
+  };
+
   const handleSpeak = (text: string, messageId: string) => {
     if (currentlyReadingId === messageId) {
       window.speechSynthesis.cancel();
@@ -50,18 +59,13 @@ export default function AIChat() {
 
     const utterance = new SpeechSynthesisUtterance(cleanText);
     const voices = window.speechSynthesis.getVoices();
-    // Try to use English-India voice if available for natural regional reading
     const enVoice = voices.find(v => v.lang.startsWith('en-IN')) || voices.find(v => v.lang.startsWith('en'));
     if (enVoice) {
       utterance.voice = enVoice;
     }
 
-    utterance.onend = () => {
-      setCurrentlyReadingId(null);
-    };
-    utterance.onerror = () => {
-      setCurrentlyReadingId(null);
-    };
+    utterance.onend = () => setCurrentlyReadingId(null);
+    utterance.onerror = () => setCurrentlyReadingId(null);
 
     setCurrentlyReadingId(messageId);
     window.speechSynthesis.speak(utterance);
@@ -69,6 +73,15 @@ export default function AIChat() {
 
   const handleSend = async () => {
     if (!msg.trim()) return;
+
+    // ── Client-Side Guardrail Check ──
+    const guardResult = checkClientInput(msg);
+    if (!guardResult.allowed) {
+      setInputWarning(guardResult.warning || "Input not allowed.");
+      return;
+    }
+
+    const safeMsg = guardResult.sanitizedText || msg;
 
     const userMessage: Message = {
       id: Date.now().toString(),
@@ -79,24 +92,26 @@ export default function AIChat() {
 
     setMessages(prev => [...prev, userMessage]);
     setMsg("");
+    setInputWarning(null);
     setIsTyping(true);
 
     try {
       const response = await fetch("http://localhost:5000/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: msg, history: messages })
+        body: JSON.stringify({ message: safeMsg, history: messages })
       });
       const data = await response.json();
-      
+
       const aiResponse: Message = {
         id: (Date.now() + 1).toString(),
         text: data.response || "Sorry, I couldn't process that.",
         sender: 'ai',
-        timestamp: new Date()
+        timestamp: new Date(),
+        blocked: data.blocked === true,
       };
       setMessages(prev => [...prev, aiResponse]);
-    } catch (err) {
+    } catch {
       const errorResponse: Message = {
         id: (Date.now() + 1).toString(),
         text: "My connection to the backend seems to be down. Please ensure the API Gateway and AI Server are running!",
@@ -111,19 +126,68 @@ export default function AIChat() {
 
   return (
     <div className="ai-chat">
+      {/* ── Safety Badge Header ── */}
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: '6px',
+        padding: '6px 14px',
+        margin: '0 0 8px 0',
+        background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(16, 185, 129, 0.06))',
+        border: '1px solid rgba(16, 185, 129, 0.3)',
+        borderRadius: '20px',
+        fontSize: '0.72rem',
+        color: '#10b981',
+        fontWeight: 600,
+        letterSpacing: '0.03em',
+        width: 'fit-content',
+        alignSelf: 'center',
+      }}>
+        <span style={{ fontSize: '0.9rem' }}>🛡️</span>
+        <span>Protected by Xperio AI Safety</span>
+        <span style={{
+          width: '6px',
+          height: '6px',
+          borderRadius: '50%',
+          background: '#10b981',
+          display: 'inline-block',
+          animation: 'pulse 2s infinite',
+          flexShrink: 0,
+        }} />
+      </div>
+
       <div className="chat-history">
         {messages.map((m) => (
           <div key={m.id} className={`message-wrapper ${m.sender}`}>
             <div className="message-avatar">
               {m.sender === 'user' ? '👤' : '✨'}
             </div>
-            <div 
-              className="message-bubble markdown-body" 
-              style={{ 
-                position: 'relative', 
-                paddingRight: m.sender === 'ai' ? '2.5rem' : '1.25rem' 
+            <div
+              className="message-bubble markdown-body"
+              style={{
+                position: 'relative',
+                paddingRight: m.sender === 'ai' ? '2.5rem' : '1.25rem',
+                // Slightly different style for server-blocked messages
+                ...(m.blocked ? {
+                  borderLeft: '3px solid rgba(251, 146, 60, 0.6)',
+                  background: 'rgba(251, 146, 60, 0.06)',
+                } : {})
               }}
             >
+              {m.blocked && (
+                <div style={{
+                  fontSize: '0.68rem',
+                  color: '#f97316',
+                  fontWeight: 700,
+                  marginBottom: '4px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                }}>
+                  <span>🛡️</span> Xperio Safety Shield
+                </div>
+              )}
               <ReactMarkdown>{m.text}</ReactMarkdown>
               {m.sender === 'ai' && (
                 <button
@@ -167,25 +231,48 @@ export default function AIChat() {
         <div ref={chatEndRef} />
       </div>
 
-      <div className="chat-input-area">
-        <input
-          className="chat-input"
-          value={msg}
-          onChange={(e) => setMsg(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-          placeholder="Ask about cities, food, or culture..."
-          disabled={isTyping}
-        />
-        <button 
-          className="send-btn" 
-          onClick={handleSend}
-          disabled={!msg.trim() || isTyping}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="22" y1="2" x2="11" y2="13"></line>
-            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-          </svg>
-        </button>
+      <div className="chat-input-area" style={{ flexDirection: 'column', gap: '6px' }}>
+        {/* ── Inline Warning Banner ── */}
+        {inputWarning && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '8px',
+            padding: '10px 14px',
+            background: 'linear-gradient(135deg, rgba(251, 146, 60, 0.15), rgba(251, 146, 60, 0.08))',
+            border: '1px solid rgba(251, 146, 60, 0.4)',
+            borderRadius: '12px',
+            fontSize: '0.78rem',
+            color: '#fed7aa',
+            lineHeight: 1.4,
+            animation: 'fadeIn 0.2s ease',
+          }}>
+            <span style={{ flexShrink: 0, marginTop: '1px' }}>🛡️</span>
+            <span>{inputWarning}</span>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', width: '100%', gap: '8px' }}>
+          <input
+            className="chat-input"
+            value={msg}
+            onChange={handleInputChange}
+            onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+            placeholder="Ask about cities, food, or culture..."
+            disabled={isTyping}
+            style={inputWarning ? { borderColor: 'rgba(251, 146, 60, 0.6)' } : {}}
+          />
+          <button
+            className="send-btn"
+            onClick={handleSend}
+            disabled={!msg.trim() || isTyping}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -40,13 +40,30 @@ interface Experience {
   location: string;
 }
 
+interface SavedBookingDetails {
+  type?: 'flights' | 'hotels' | 'experiences';
+  passenger?: { name: string; email: string; phone: string; age: string };
+  payment?: { holder: string };
+  flight?: (Flight & { seat: string | null; class: string }) | null;
+  hotel?: (Hotel & {
+    checkIn: string;
+    checkOut: string;
+    roomType: string;
+    guests: number;
+    addons: { breakfast: boolean; cab: boolean; spa: boolean };
+    nights: number;
+  }) | null;
+  experience?: (Experience & { date: string; guests: number }) | null;
+  amount?: number;
+}
+
 interface SavedBooking {
   bookingId: string;
   type: 'flights' | 'hotels' | 'experiences';
   date: string;
   passengers: { name: string; email: string; phone: string; age: string };
   amount: number;
-  details: any;
+  details: SavedBookingDetails;
 }
 
 export default function Booking() {
@@ -128,7 +145,7 @@ export default function Booking() {
   });
   
   const [isPaying, setIsPaying] = useState(false);
-  const [bookingResponse, setBookingResponse] = useState<any>(null);
+  const [bookingResponse, setBookingResponse] = useState<{ bookingId?: string; success?: boolean; message?: string } | null>(null);
 
   // Date range night calculator
   const getNights = () => {
@@ -138,7 +155,7 @@ export default function Booking() {
       const diffTime = checkOutDate.getTime() - checkInDate.getTime();
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
       return diffDays > 0 ? diffDays : 1;
-    } catch (e) {
+    } catch {
       return 1;
     }
   };
@@ -187,7 +204,7 @@ export default function Booking() {
         const data = await xperioApi.searchExperiences(expCity);
         setExperiences(data.experiences || []);
       }
-    } catch (err) {
+    } catch {
       setError('An error occurred during search. Please try again.');
     } finally {
       setLoading(false);
@@ -224,9 +241,9 @@ export default function Booking() {
           type: activeTab,
           passenger: passengers,
           payment: { holder: cardInfo.holder },
-          flight: activeTab === 'flights' ? { ...selectedFlight, seat: selectedSeat, class: cabinClass } : null,
-          hotel: activeTab === 'hotels' ? { ...selectedHotel, checkIn, checkOut, roomType: hotelUpgrade === 'standard' ? 'Standard Room' : hotelUpgrade === 'deluxe' ? 'Deluxe Suite' : 'Presidential Suite', guests, addons: hotelAddons, nights: getNights() } : null,
-          experience: activeTab === 'experiences' ? { ...selectedExperience, date: expDate, guests } : null,
+          flight: activeTab === 'flights' && selectedFlight ? { ...selectedFlight, seat: selectedSeat, class: cabinClass } : null,
+          hotel: activeTab === 'hotels' && selectedHotel ? { ...selectedHotel, checkIn, checkOut, roomType: hotelUpgrade === 'standard' ? 'Standard Room' : hotelUpgrade === 'deluxe' ? 'Deluxe Suite' : 'Presidential Suite', guests, addons: hotelAddons, nights: getNights() } : null,
+          experience: activeTab === 'experiences' && selectedExperience ? { ...selectedExperience, date: expDate, guests } : null,
           amount: totalAmount
         };
         
@@ -249,7 +266,7 @@ export default function Booking() {
         
         setBookingResponse(res);
         setWizardStep('voucher');
-      } catch (err) {
+      } catch {
         setError('Payment processing failed. Try again.');
       } finally {
         setIsPaying(false);
@@ -395,13 +412,13 @@ export default function Booking() {
                       </span>
                     </div>
                     <div style={{ marginTop: '0.5rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                      {b.type === 'flights' && (
+                      {b.type === 'flights' && b.details.flight && (
                         <span>Flight {b.details.flight.code} ({b.details.flight.from} → {b.details.flight.to}) | Seat {b.details.flight.seat}</span>
                       )}
-                      {b.type === 'hotels' && (
+                      {b.type === 'hotels' && b.details.hotel && (
                         <span>Hotel {b.details.hotel.name} | Room: {b.details.hotel.roomType} ({b.details.hotel.nights} Nights)</span>
                       )}
-                      {b.type === 'experiences' && (
+                      {b.type === 'experiences' && b.details.experience && (
                         <span>Experience: {b.details.experience.name} | {b.details.experience.duration}</span>
                       )}
                     </div>
@@ -419,11 +436,11 @@ export default function Booking() {
                           setBookingResponse({ bookingId: b.bookingId });
                           setPassengers(b.passengers);
                           setActiveTab(b.type);
-                          if (b.type === 'flights') {
+                          if (b.type === 'flights' && b.details.flight) {
                             setSelectedFlight(b.details.flight);
                             setSelectedSeat(b.details.flight.seat);
                             setCabinClass(b.details.flight.class);
-                          } else if (b.type === 'hotels') {
+                          } else if (b.type === 'hotels' && b.details.hotel) {
                             setSelectedHotel(b.details.hotel);
                             setCheckIn(b.details.hotel.checkIn);
                             setCheckOut(b.details.hotel.checkOut);
@@ -434,7 +451,7 @@ export default function Booking() {
                             else if (b.details.hotel.roomType.includes('Presidential')) setHotelUpgrade('presidential');
                             else setHotelUpgrade('standard');
                             setHotelAddons(b.details.hotel.addons || { breakfast: false, cab: false, spa: false });
-                          } else {
+                          } else if (b.details.experience) {
                             setSelectedExperience(b.details.experience);
                             setExpDate(b.details.experience.date);
                             setGuests(b.details.experience.guests);

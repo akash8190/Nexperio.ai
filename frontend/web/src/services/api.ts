@@ -94,7 +94,7 @@ export const xperioApi = {
       throw error;
     }
   },
-  createBooking: async (bookingDetails: any) => {
+  createBooking: async (bookingDetails: Record<string, unknown>) => {
     try {
       const response = await axios.post(`${API_BASE_URL}/bookings/create`, bookingDetails);
       return response.data;

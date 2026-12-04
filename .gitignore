@@ -21,6 +21,9 @@ ENV/
 /dist
 /build
 *.log
+*.jsonl
+ai/mcp-server/logs/
+.vercel
 
 # IDE & OS files
 .DS_Store

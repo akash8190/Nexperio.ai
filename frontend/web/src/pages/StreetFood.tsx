@@ -10,10 +10,32 @@ const ICONIC_STREET_FOODS = [
   { city: 'Chennai', dish: 'Murukku Sandwich', image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/7b/A_Traditional_Tamil_Snack_Murukku.jpg/1280px-A_Traditional_Tamil_Snack_Murukku.jpg', desc: 'A uniquely Chennai street snack combining crunchy murukku with fresh veggies.' }
 ];
 
+interface StreetFoodSpot {
+  name: string;
+  type: string;
+  description: string;
+  image: string;
+  rating: number;
+  totalRatings: number;
+  priceLevel?: string;
+  isOpen?: boolean | null;
+  location: string;
+  mapQuery: string;
+}
+
+interface StreetFoodResponse {
+  city?: string;
+  street_food?: {
+    city?: string;
+    message?: string;
+    spots?: StreetFoodSpot[];
+  };
+}
+
 export default function StreetFood() {
   const [city, setCity] = useState('');
   const [distance, setDistance] = useState<number>(5);
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<StreetFoodResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -28,7 +50,7 @@ export default function StreetFood() {
     try {
       const result = await xperioApi.getStreetFood(searchCity, distance);
       setData(result);
-    } catch (err) {
+    } catch {
       setError('Failed to load street food recommendations.');
     } finally {
       setLoading(false);
@@ -139,7 +161,7 @@ export default function StreetFood() {
                 Street Eats in <span style={{color: '#e74c3c'}}>{data?.street_food?.city || city}</span>
               </h2>
               <p style={{color: 'var(--text-muted)'}}>
-                Showing {data.street_food.spots?.length || 0} spots within {distance}km
+                Showing {data.street_food?.spots?.length || 0} spots within {distance}km
               </p>
             </div>
             <div className="hero-badge" style={{color: '#e74c3c', borderColor: 'rgba(231, 76, 60, 0.3)'}}>
@@ -157,7 +179,7 @@ export default function StreetFood() {
             </div>
           ) : (
             <div className="food-grid">
-              {data.street_food.spots.map((spot: any, index: number) => (
+              {data.street_food.spots.map((spot: StreetFoodSpot, index: number) => (
                 <div key={index} className="food-card" style={{animationDelay: `${index * 0.1}s`}}>
                   <div style={{position: 'relative', overflow: 'hidden'}}>
                     <img className="food-card-img" src={spot.image} alt={spot.name} />

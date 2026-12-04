@@ -10,9 +10,29 @@ const ICONIC_CULTURE_SPOTS = [
   { city: 'Delhi', name: 'Red Fort', image: 'https://images.unsplash.com/photo-1587474260584-136574528ed5?w=800&auto=format&fit=crop&q=80', desc: 'A historic fort in the city of Delhi that served as the main residence of the Mughal Emperors.' }
 ];
 
+interface CultureHighlight {
+  name: string;
+  type: string;
+  location: string;
+  description: string;
+  rating: number;
+  image?: string;
+  mapQuery?: string;
+}
+
+interface CultureResponse {
+  city?: string;
+  culture?: {
+    city?: string;
+    best_time_to_visit?: string;
+    message?: string;
+    highlights?: CultureHighlight[];
+  };
+}
+
 export default function Culture() {
   const [city, setCity] = useState('');
-  const [cultureData, setCultureData] = useState<any>(null);
+  const [cultureData, setCultureData] = useState<CultureResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -27,7 +47,7 @@ export default function Culture() {
     try {
       const data = await xperioApi.getCulture(searchCity);
       setCultureData(data);
-    } catch (err) {
+    } catch {
       setError('Failed to load culture highlights.');
     } finally {
       setLoading(false);
@@ -145,7 +165,7 @@ export default function Culture() {
             </div>
           ) : (
             <div className="food-grid">
-              {cultureData.culture.highlights.map((item: any, index: number) => (
+              {cultureData.culture.highlights.map((item: CultureHighlight, index: number) => (
                 <div key={index} className="food-card" style={{animationDelay: `${index * 0.1}s`}}>
                   <div style={{position: 'relative', overflow: 'hidden'}}>
                     {item.image && (

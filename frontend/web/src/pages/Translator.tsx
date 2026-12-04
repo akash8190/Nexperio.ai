@@ -34,8 +34,15 @@ export default function Translator() {
       } else {
         setError(result.message || 'Translation failed.');
       }
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'An error occurred during translation.');
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { status?: number; data?: { detail?: string; error?: string } } };
+      const status = axiosErr.response?.status;
+      const detail = axiosErr.response?.data?.detail || axiosErr.response?.data?.error;
+      if (status === 429 || (detail && detail.toLowerCase().includes('too many'))) {
+        setError('Too many translation requests. Please wait a few seconds and try again.');
+      } else {
+        setError(detail || 'An error occurred during translation.');
+      }
     } finally {
       setIsTranslating(false);
     }
