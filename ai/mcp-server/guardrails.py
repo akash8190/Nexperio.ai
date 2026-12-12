@@ -29,7 +29,7 @@ RATE_LIMIT_PER_HOUR    = 200  # max requests per IP per hour
 MAX_INPUT_LENGTH       = 1000 # characters
 MIN_INPUT_LENGTH       = 2    # characters
 
-LOG_DIR  = Path(__file__).parent / "logs"
+LOG_DIR  = Path("/tmp/xperio-logs") if os.getenv("VERCEL") else (Path(__file__).parent / "logs")
 LOG_FILE = LOG_DIR / "guardrail_audit.jsonl"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -313,11 +313,15 @@ class AuditLogger:
     """Writes structured JSONL audit entries for every request."""
 
     def __init__(self):
-        LOG_DIR.mkdir(parents=True, exist_ok=True)
         self._logger = logging.getLogger("xperio.guardrails")
-        handler = logging.FileHandler(LOG_FILE, encoding="utf-8")
-        handler.setFormatter(logging.Formatter("%(message)s"))
-        self._logger.addHandler(handler)
+        if not self._logger.handlers:
+            try:
+                LOG_DIR.mkdir(parents=True, exist_ok=True)
+                handler: logging.Handler = logging.FileHandler(LOG_FILE, encoding="utf-8")
+            except OSError:
+                handler = logging.StreamHandler()
+            handler.setFormatter(logging.Formatter("%(message)s"))
+            self._logger.addHandler(handler)
         self._logger.setLevel(logging.INFO)
         self._logger.propagate = False
 

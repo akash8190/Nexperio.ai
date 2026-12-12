@@ -1,6 +1,7 @@
+import os
 import requests
 
-GATEWAY_URL = "http://localhost:5000"
+GATEWAY_URL = os.getenv("GATEWAY_URL", "http://localhost:5000")
 
 def search_flights(from_city: str, to_city: str, travel_date: str) -> dict:
     """

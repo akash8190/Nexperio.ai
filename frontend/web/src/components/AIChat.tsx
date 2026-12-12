@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
 import { checkClientInput } from "../services/guardrails";
+import { API_BASE_URL } from "../services/api";
 
 interface Message {
   id: string;
@@ -96,7 +97,7 @@ export default function AIChat() {
     setIsTyping(true);
 
     try {
-      const response = await fetch("http://localhost:5000/chat", {
+      const response = await fetch(`${API_BASE_URL}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: safeMsg, history: messages })

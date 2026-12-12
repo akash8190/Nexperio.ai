@@ -11,12 +11,18 @@ const ALLOWED_ORIGINS = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
   "http://192.168.0.107:5173",  // LAN dev access
-];
+  process.env.FRONTEND_URL,
+].filter(Boolean);
 
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow requests with no origin (mobile apps, curl, Postman in dev)
-    if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+    // Allow requests with no origin (same-origin, mobile apps, curl, Postman)
+    // and Vercel preview/production origins
+    if (
+      !origin ||
+      ALLOWED_ORIGINS.includes(origin) ||
+      /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)
+    ) {
       callback(null, true);
     } else {
       callback(new Error(`CORS policy: Origin ${origin} not allowed.`));
@@ -34,6 +40,8 @@ app.use(express.json({ limit: "8kb" }));
 // ─────────────────────────────────────────────────────────────────────────────
 // Security: Hardened HTTP Headers
 // ─────────────────────────────────────────────────────────────────────────────
+const AI_SERVER = process.env.AI_SERVER_URL || "http://localhost:8000";
+
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
@@ -42,14 +50,12 @@ app.use((req, res, next) => {
   res.setHeader("Permissions-Policy", "geolocation=(), microphone=(), camera=()");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; connect-src 'self' http://localhost:8000"
+    `default-src 'self'; connect-src 'self' ${AI_SERVER}`
   );
   // Remove fingerprinting header
   res.removeHeader("X-Powered-By");
   next();
 });
-
-const AI_SERVER = "http://localhost:8000";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Validation Helpers
@@ -400,6 +406,11 @@ app.use((err, req, res, _next) => {
   res.status(500).json({ error: "An unexpected error occurred. Please try again." });
 });
 
-app.listen(5000, () => {
-  console.log("API Gateway Running on http://localhost:5000 [Security: Hardened]");
-});
+const PORT = process.env.PORT || 5000;
+if (!process.env.VERCEL && require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`API Gateway Running on http://localhost:${PORT} [Security: Hardened]`);
+  });
+}
+
+module.exports = app;
